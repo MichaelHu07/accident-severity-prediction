@@ -1,0 +1,5 @@
+model,both_random,both_temporal,location_random,weather_random
+Dummy,0.194,0.086,,
+Logistic regression,0.365,0.111,,
+Random forest,0.506,0.156,0.438,0.344
+lift_RF_vs_Dummy,2.61x,1.82x,2.26x,1.78x

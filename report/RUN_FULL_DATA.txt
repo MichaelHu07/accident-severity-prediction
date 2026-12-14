@@ -1,0 +1,37 @@
+Full-data rerun (Vivian, RQ1 headline only). Do this in Terminal, not in Cursor chat.
+
+0) Close the browser. You need RAM.
+
+1) If data/US_Accidents_March23.parquet already exists and is ~170MB, skip to step 3.
+   Otherwise convert the Desktop CSV once (~3-6 min):
+
+   cd /Users/apple/Desktop/accident_severity_pipeline
+   python scripts/cache_parquet.py /Users/apple/Desktop/US_Accidents_March23.csv
+
+2) Confirm ~7.7M rows:
+
+   python scripts/describe_data.py --data data/US_Accidents_March23.parquet
+
+3) Headline, random split (~30-50 min): Dummy + LR + RF, both features
+
+   python scripts/run_baselines.py --data data/US_Accidents_March23.parquet \
+     --features both --split random --models majority lr rf --who vivian
+
+4) Headline, temporal split (~20-40 min):
+
+   python scripts/run_baselines.py --data data/US_Accidents_March23.parquet \
+     --features both --split temporal --models majority lr rf --who vivian
+
+5) Location vs weather, RF only (~40-80 min):
+
+   python scripts/run_baselines.py --data data/US_Accidents_March23.parquet \
+     --features location weather --split random --models rf --who vivian
+
+6) Open results/results.csv, take the latest vivian rows, replace the
+   "full file" numbers in the report tables.
+
+If the process is killed (memory): add  --sample-n 2000000  to the same
+commands and say so in the report. Never remove max_samples=1e6 on the forest.
+
+Do NOT run scripts/rq1_signal.py on the full file (MLP + train scoring, 4-8 hours).
+Do NOT call load_final_test unless the group has agreed to unlock.

@@ -1,0 +1,260 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{times}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+\usepackage{setspace}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\setstretch{1.12}
+\graphicspath{{../results/figs/}}
+
+\title{CS 334 Final Report --- RQ1 sections\\
+\large Predicting accident severity from report-time location and weather}
+\author{Vivian Cao \and Justin Han \and Michael Hu}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+\noindent\textit{These pages are Vivian's draft of Methods, modeling choices, RQ1 results, and the corresponding discussion. Paste them into the group 10--12 page PDF. Introduction, Background, data description, EDA/feature policy, RQ2, and RQ3 are Justin's and Michael's. Numbers below are from the 500k development sample unless a full-file row is filled in later. Honor: collaborators Justin Han and Michael Hu; no outside advisor.}
+
+\section{Methods}
+\label{sec:methods}
+
+\subsection{Problem formulation}
+Let each accident $i$ have a severity label $y_i \in \{1,2,3,4\}$, the dataset's measure of impact on traffic flow (not injury). We also write the high-impact event
+\[
+z_i = \mathbf{1}\{y_i \ge 3\}.
+\]
+Features $x_i$ are restricted to \emph{report-time} location and weather. Columns that are determined after the incident---end time, affected distance, end coordinates, and the free-text description---are never used; they largely define $y_i$ and would leak the label. Clock-time is also excluded, by group agreement, so that any signal we find is attributable to place and weather rather than hour-of-day. All imputers, scalers, one-hot vocabularies, and frequency maps are fit on training rows only and then applied to validation rows (\texttt{pipeline.load\_data}).
+
+We study three feature sets: location only, weather only, and both. Location includes coordinates, state, county, a $0.5^\circ$ grid cell, timezone, and 13 road-context flags (junction, traffic signal, etc.). Weather includes temperature, wind chill, humidity, pressure, visibility, wind speed, precipitation (each with a missingness indicator), a grouped weather condition, grouped wind direction, and sunrise/sunset.
+
+\subsection{Models}
+We compare four classifiers from class, plus a majority dummy that always predicts severity 2. The dummy is not a straw man: it already achieves about $80\%$ accuracy, so any serious claim has to beat it on a rare-event metric.
+
+\paragraph{Logistic regression.}
+Multinomial logistic regression models $\log \Pr(Y=k\mid x)/\Pr(Y=K\mid x)$ as a linear function of $x$. It is a calibrated, high-bias baseline: if location and weather have an approximately linear effect on log-odds, it should capture it; if they do not, the gap to tree and network models is itself evidence of interactions. We use $\ell_2$ regularization with $C=1$ and \texttt{class\_weight=balanced}.
+
+\paragraph{$k$-nearest neighbors.}
+kNN predicts the majority label among the $k$ nearest training points in feature space. It tests a local, nonparametric alternative without assuming a functional form. Because it is instance-based, we train on at most $100{,}000$ rows (a uniform subsample of the training split, seed 334) and use $k=25$.
+
+\paragraph{Multilayer perceptron.}
+A two-hidden-layer network $(64,32)$ with ReLU, early stopping, and at most 200 epochs. It can represent nonlinear combinations of location and weather (for example precipitation together with a road flag) that logistic regression cannot. Sklearn's MLP has no \texttt{class\_weight}; we leave it unweighted and treat that as part of the comparison.
+
+\paragraph{Random forest.}
+An ensemble of 200 decision trees, \texttt{min\_samples\_leaf=5}, \texttt{class\_weight=balanced}, seed 334. Trees split on individual coordinates, states, and weather values and then vote, which is a natural fit to mixed numeric and one-hot features and to interactions. On the full $7.7$M-row file each tree is limited to $1$M bootstrap rows (\texttt{max\_samples}) so the forest stays within laptop memory; that cap is not used on the 500k sample.
+
+Hyperparameters were frozen after a small robustness check on the 500k sample ($C\in\{0.1,1\}$ for logistic regression; \texttt{min\_samples\_leaf}$\in\{5,10\}$ for the forest). $C=1$ and leaf size 5 were as good or better; we did not run an exhaustive grid. The frozen constructors live in \texttt{best\_configs.py} so the other two experiments rerun the same models.
+
+\subsection{Evaluation}
+Every fitted model is scored with a single function, \texttt{pipeline.evaluate}, on held-out rows that \texttt{load\_data} never mixes with the locked final test set (year 2023 or state in $\{\mathrm{GA},\mathrm{OH},\mathrm{AZ},\mathrm{NJ}\}$).
+
+Accuracy is reported but is not the headline. Let $\hat p_i$ be the model's estimated $\Pr(z_i=1)$, i.e.\ $\hat\Pr(Y\ge 3)$. \textbf{AUPRC$_{\mathrm{high}}$} is the average precision of $\hat p_i$ against $z_i$. Its chance level is the high-impact base rate $\bar z$ on that evaluation set, so we also report
+\[
+\mathrm{lift} = \mathrm{AUPRC}_{\mathrm{high}} / \bar z.
+\]
+On the random split, $\bar z \approx 0.195$; on the temporal split (train 2016--2019, validate 2021--2022), $\bar z \approx 0.087$. A model with lift $1$ is no better than ranking at random with respect to high-impact crashes. We additionally report macro-F1 over $\{1,2,3,4\}$, per-class recall, AUROC, Brier score of $\hat p_i$, and a 10-bin calibration curve. Precision--recall curves are for the same high-impact event.
+
+This metric choice is the main methodological difference from much of the public US Accidents literature, which quotes overall accuracy while retaining leakage columns~\cite{moosavi2019,hamdan2025}. Dummy accuracy of $80\%$ is then easy to beat in appearance and useless for dispatch.
+
+\section{Modeling choices}
+\label{sec:choices}
+
+\paragraph{Why these four models.}
+Logistic regression is the linear, interpretable end of the ladder. kNN asks whether local similarity in space and weather is enough. The MLP and forest allow interactions. If the forest wins by a large margin, severity is not a linear function of the report-time features; if logistic regression is close, it is.
+
+\paragraph{Feature sets.}
+Each model is trained three times: location, weather, and both, on the same random split. That is research question 1 in the proposal: how much each source predicts, alone and together. kNN, the MLP, and the forest were not run on the temporal split (too slow relative to the information we needed); logistic regression and the forest were.
+
+\paragraph{Class imbalance.}
+Severity 2 is $\approx 80\%$ of rows. Without correction, most learners predict 2 for everything. We compare four training-time or decision-time choices, all on the forest with both feature sets:
+\begin{itemize}
+\item \texttt{class\_weight=balanced} (inverse class frequency; default);
+\item no class weights;
+\item undersampling severity 2 in the training set down to the size of the next-largest class;
+\item leaving probabilities unchanged and thresholding $\hat p_i$ at $0.20,0.30,0.40,0.50$ to decide high vs.\ low impact, then taking the argmax among $\{3,4\}$ or $\{1,2\}$.
+\end{itemize}
+Thresholding cannot change AUPRC$_{\mathrm{high}}$ (same $\hat p_i$). It only changes hard labels, F1, and recall.
+
+\paragraph{Development vs.\ full file.}
+All hyperparameter and architecture choices were made on a $500{,}000$-row subsample of \texttt{US\_Accidents\_March23} (seed 334), after removing the locked test rows. Frozen Dummy, logistic regression, and random forest were then rerun on the full $7{,}728{,}394$-row parquet (\texttt{max\_samples}$=10^6$ for the forest). We did not retune on the full file. kNN and the MLP were not rerun at full scale.
+
+\section{Empirical results}
+\label{sec:results}
+
+\subsection{Main ladder}
+Table~\ref{tab:ladder} is the central result. Dummy AUPRC$_{\mathrm{high}}$ equals the base rate on every split. Location beats weather for kNN, the MLP, and the forest. Weather alone never exceeds $1.70\times$ dummy. Combining both helps logistic regression, the MLP, and the forest. kNN is the exception: location-only ($0.414$) beats both ($0.372$). Extra weather dimensions appear to act as noise for a distance-based model.
+
+The selected model is a balanced random forest on location and weather. On the 500k sample: AUPRC$_{\mathrm{high}}=0.483$ ($2.48\times$ dummy), macro-F1 $=0.390$. On the full file the same config is \textbf{AUPRC$_{\mathrm{high}}=0.506$ ($2.61\times$ dummy)}, macro-F1 $=0.376$, recall $0.661$ on class 3 and $0.654$ on class 4. The MLP is second ($0.451$). Logistic regression with both features ($0.369$) is close to kNN with both features and well above its location- or weather-only runs, so the two sources are complementary for a linear model even if neither is strong alone.
+
+\begin{table}[h]
+\centering
+\caption{Validation AUPRC$_{\mathrm{high}}$ on the 500k development sample. Random-split base rate $0.195$; temporal base rate $0.087$. Lift is AUPRC$_{\mathrm{high}}$ divided by that base rate. Best cell in bold.}
+\label{tab:ladder}
+\begin{tabular}{lcccc}
+\toprule
+ & \multicolumn{2}{c}{both} & location & weather \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-4}\cmidrule(lr){5-5}
+Model & random & temporal & random & random \\
+\midrule
+Dummy            & 0.195 & 0.087 & 0.195 & 0.195 \\
+Logistic regression & 0.369 & 0.109 & 0.291 & 0.300 \\
+kNN ($k=25$)     & 0.372 & ---   & 0.414 & 0.298 \\
+MLP              & 0.451 & ---   & 0.380 & 0.331 \\
+Random forest    & \textbf{0.483} & 0.148 & 0.389 & 0.326 \\
+\midrule
+RF lift vs.\ dummy & $2.48\times$ & $1.71\times$ & $2.00\times$ & $1.68\times$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\centering
+\caption{Validation macro-F1, same runs as Table~\ref{tab:ladder}.}
+\label{tab:f1}
+\begin{tabular}{lcccc}
+\toprule
+Model & both, random & both, temporal & location & weather \\
+\midrule
+Dummy & 0.222 & 0.237 & 0.222 & 0.222 \\
+Logistic regression & 0.274 & 0.198 & 0.198 & 0.192 \\
+kNN & 0.273 & --- & 0.291 & 0.236 \\
+MLP & 0.292 & --- & 0.242 & 0.227 \\
+Random forest & \textbf{0.390} & 0.255 & 0.319 & 0.315 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Figure~\ref{fig:bars} restates Table~\ref{tab:ladder} for the random split. Figure~\ref{fig:pr} shows precision--recall for $P(Y\ge 3)$ with both features. The forest dominates over almost the entire recall range; the MLP is next; logistic regression and kNN track each other and sit well above the dummy floor of $0.195$.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.92\textwidth]{rq1_auprc_by_features.png}
+\caption{Validation AUPRC$_{\mathrm{high}}$ by model and feature set (random split, 500k sample). The dotted height of the dummy bars is the base rate.}
+\label{fig:bars}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.72\textwidth]{rq1_pr_both_random.png}
+\caption{Precision--recall for high-impact probability, both features, random split. AP is AUPRC$_{\mathrm{high}}$. Dummy AP $=0.195$.}
+\label{fig:pr}
+\end{figure}
+
+\subsection{Train vs.\ validation}
+Table~\ref{tab:tv} checks overfitting on both features, random split. Logistic regression does not overfit (train $0.366$, val $0.369$): it underfits the rare classes. The MLP is nearly flat. kNN has an $0.08$ gap, consistent with memorizing a $100$k subset. The forest has the largest gap ($0.645$ train vs.\ $0.483$ val) and still the best validation score. We therefore keep it rather than switching to a worse, less overfit model.
+
+\begin{table}[h]
+\centering
+\caption{Train vs.\ validation AUPRC$_{\mathrm{high}}$, both features, random split.}
+\label{tab:tv}
+\begin{tabular}{lccc}
+\toprule
+Model & train & val & gap \\
+\midrule
+Dummy & 0.195 & 0.195 & 0.00 \\
+Logistic regression & 0.366 & 0.369 & $-0.00$ \\
+kNN & 0.452 & 0.372 & 0.08 \\
+MLP & 0.468 & 0.451 & 0.02 \\
+Random forest & 0.645 & 0.483 & 0.16 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Class imbalance}
+Table~\ref{tab:imb} is the accuracy trap in numbers. Removing \texttt{class\_weight} \emph{raises} AUPRC$_{\mathrm{high}}$ to $0.541$ (ranking of high-impact rows improves) but recall on severity 4 falls to $0.002$ and macro-F1 falls to $0.316$. Undersampling class 2 recovers recall on 3 ($0.740$) and not on 4 ($0.071$). Thresholding the balanced forest does not change AUPRC$_{\mathrm{high}}$ (same probabilities) and trades precision for recall. We freeze the balanced forest as the operating model: it is slightly worse at ranking than the unweighted forest and much better at actually predicting classes 3 and 4.
+
+Calibration of $\hat p_i$ (Figure~\ref{fig:cal}) explains part of the same story. The MLP is close to the diagonal. Balanced logistic regression and the balanced forest overestimate $P(Y\ge 3)$, as expected when class weights inflate the rare-class score. That is acceptable for ranking (AUPRC) and is why we do not pick the unweighted forest just to look better on AUPRC.
+
+\begin{table}[h]
+\centering
+\caption{Random forest, both features, random split: imbalance variants. Thresholds apply to $P(Y\ge 3)$ of the balanced forest.}
+\label{tab:imb}
+\begin{tabular}{lcccc}
+\toprule
+Variant & AUPRC$_{\mathrm{high}}$ & macro-F1 & rec.\ 3 & rec.\ 4 \\
+\midrule
+Balanced (frozen) & 0.483 & 0.390 & 0.654 & 0.515 \\
+No class weight & 0.541 & 0.316 & 0.250 & 0.002 \\
+Undersample class 2 & 0.519 & 0.363 & 0.740 & 0.071 \\
+Threshold $0.30$ & 0.483 & 0.268 & 0.834 & 0.603 \\
+\texttt{min\_samples\_leaf}$=10$ & 0.463 & 0.362 & 0.634 & 0.567 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.62\textwidth]{rq1_calibration_both_random.png}
+\caption{Calibration of $P(Y\ge 3)$, both features, random split. Balanced logistic regression and the forest overestimate high-impact probability; the MLP is closest to perfect calibration.}
+\label{fig:cal}
+\end{figure}
+
+\subsection{Full-file confirmation}
+The same frozen Dummy, logistic regression, and forest were retrained on the development pool of all $7{,}728{,}394$ rows (train $5{,}526{,}017$ / val $1{,}381{,}505$ on the random split; train $2{,}724{,}687$ / val $3{,}092{,}714$ on the temporal split). Table~\ref{tab:full} is the result to quote in the report. The forest on location+weather remains best: AUPRC$_{\mathrm{high}}=0.506$ ($2.61\times$ dummy) on the random split and $0.156$ ($1.82\times$) on 2021--2022. Location still beats weather ($0.438$ vs.\ $0.344$). Relative to the 500k sample the forest \emph{improved} slightly; conclusions do not change.
+
+\begin{table}[h]
+\centering
+\caption{Full $7.7$M-row file, frozen configs. Headline cells in bold. kNN and MLP were not rerun at this scale.}
+\label{tab:full}
+\begin{tabular}{lcccc}
+\toprule
+ & \multicolumn{2}{c}{both} & location & weather \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-4}\cmidrule(lr){5-5}
+Model & random & temporal & random & random \\
+\midrule
+Dummy & 0.194 & 0.086 & --- & --- \\
+Logistic regression & 0.365 & 0.111 & --- & --- \\
+Random forest & \textbf{0.506} & 0.156 & 0.438 & 0.344 \\
+\midrule
+RF lift vs.\ dummy & $\mathbf{2.61\times}$ & $1.82\times$ & $2.26\times$ & $1.78\times$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Temporal transfer (preview of RQ2)}
+The same forest, trained on 2016--2019 and validated on 2021--2022, falls from $2.48\times$ to $1.71\times$ dummy (AUPRC$_{\mathrm{high}}$ $0.483\to 0.148$). Logistic regression falls from $1.89\times$ to $1.26\times$. High-impact share in the raw data dropped from about $30\%$ in the early years to about $9\%$ later, so a random split overstates what a model would do if deployed forward in time. The number that should be compared to a production system is the temporal lift, not the random-split lift. A fuller random vs.\ temporal vs.\ state comparison is RQ2.
+
+\subsection{Comparison to existing work}
+Hamdan and Sipos~\cite{hamdan2025} and related ensemble pipelines report strong multi-class crash-severity performance with resampling and tuning, typically using richer (often leakage-prone) feature sets and accuracy or macro-F1. Public US Accidents notebooks commonly quote $80$--$90\%$ accuracy while keeping \texttt{Distance(mi)} and duration. Dummy accuracy on our split is already $80\%$. The comparable claim here is not ``accuracy $0.63$'' for the forest, but \textbf{$2.48\times$ dummy AUPRC on a random split and $1.71\times$ on a later time period, using only report-time location and weather}. That is a weaker-looking number and a more honest one. Whether precipitation itself predicts severity is RQ3~\cite{weatherparadox}.
+
+\section{Discussion (RQ1)}
+\label{sec:disc}
+
+Report-time location and weather contain a real, limited signal for traffic-impact severity. The signal is mostly spatial: location-only models beat weather-only models for every nonlinear method we tried. Weather still helps a linear model and a forest when added to location, so it is not useless---it is secondary. kNN's preference for location-only is a reminder that ``more features'' is not free for every algorithm.
+
+The methodological lessons are as important as the ranking. First, accuracy is the wrong headline on this label; the dummy already owns it. Second, AUPRC and recall can disagree under class weighting: the unweighted forest ranks high-impact rows better and almost never predicts severity 4. We optimized for an operating model that still surfaces rare crashes, not for the single best ranking score. Third, a random split is optimistic relative to training on the past and testing on the future, because the class mix itself moved.
+
+Limits: kNN and the MLP, and the class-weight sweep, were run only on the 500k sample. The frozen forest was confirmed on the full $7.7$M-row file with a bootstrap cap of $1$M rows per tree. None of the numbers in this section use the locked 2023 / GA / OH / AZ / NJ test.
+
+\section*{Contributions (Vivian Cao)}
+Vivian Cao (this section) reviewed \texttt{evaluate.py}, ran the RQ1 model ladder (logistic regression, kNN, MLP, random forest) on location vs.\ weather vs.\ both, compared class weighting, undersampling, and probability thresholds, produced the main results table and PR/calibration plots, and froze \texttt{best\_configs.py} for the rest of the team. Justin Han designed the shared load/split/score pipeline and leads RQ2 (transfer). Michael Hu owns the feature policy and RQ3 (importance and the precipitation test). All three agreed not to use the locked final test set while tuning. No outside professor advised this work.
+
+\section*{Code and data}
+Code: the group repository \texttt{accident\_severity\_pipeline} (add the GitHub / Drive link here). Dataset: Moosavi, \emph{US Accidents (2016--2023)}, Kaggle~\cite{kaggle}. Full file: \texttt{US\_Accidents\_March23.csv} / \texttt{.parquet}. Development runs used a 500k subsample; full-file commands are in the repository README.
+
+\bibliographystyle{plain}
+\begin{thebibliography}{9}
+\bibitem{moosavi2019}
+S.~Moosavi, M.~H.~Samavatian, S.~Parthasarathy, and R.~Ramnath.
+\newblock A countrywide traffic accident dataset.
+\newblock arXiv:1906.05409, 2019.
+
+\bibitem{kaggle}
+S.~Moosavi.
+\newblock US Accidents (2016--2023).
+\newblock Kaggle dataset.
+
+\bibitem{hamdan2025}
+N.~Hamdan and T.~Sipos.
+\newblock Predicting crash severity on the Hungarian road network: an ensemble machine learning approach with resampling and hyperparameter tuning.
+\newblock \emph{IEEE Access}, 13:193113--193124, 2025.
+
+\bibitem{weatherparadox}
+The weather paradox: why precipitation fails to predict traffic accident severity in large-scale US data.
+\newblock arXiv:2601.00152, 2026.
+\end{thebibliography}
+
+\end{document}

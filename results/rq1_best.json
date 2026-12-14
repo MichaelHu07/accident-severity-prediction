@@ -1,0 +1,19 @@
+{
+  "name": "rf_both_random_multiclass",
+  "model": "RandomForestClassifier",
+  "feature_set": "both",
+  "split": "random",
+  "auprc_high": 0.4833872150364513,
+  "auprc_high_lift": 2.4803365804735886,
+  "macro_f1": 0.3902609051841366,
+  "base_rate_high": 0.1948877498489155,
+  "who": "vivian",
+  "frozen": {
+    "key": "rf",
+    "feature_set": "both",
+    "split": "random",
+    "target": "multiclass",
+    "name": "rf_both_random_multiclass",
+    "notes": "class_weight=balanced; min_samples_leaf=5; n_estimators=200"
+  }
+}

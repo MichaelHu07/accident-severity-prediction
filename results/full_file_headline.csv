@@ -1,0 +1,9 @@
+data,model,feature_set,split,n_train,n_val,auprc_high,base_rate_high,lift,macro_f1,recall_3,recall_4,accuracy,notes
+full_7.7M,Dummy (majority),both,random,5526017,1381505,0.1936,0.1936,1.00,0.2219,0.0000,0.0000,0.798,always predict severity 2
+full_7.7M,Logistic regression,both,random,5526017,1381505,0.3646,0.1936,1.88,0.2716,0.5122,0.5594,0.387,class_weight=balanced
+full_7.7M,Random forest,both,random,5526017,1381505,0.5059,0.1936,2.61,0.3764,0.6607,0.6542,0.575,"200 trees, balanced, max_samples=1M; BEST"
+full_7.7M,Dummy (majority),both,temporal,2724687,3092714,0.0857,0.0857,1.00,0.2372,0.0000,0.0000,0.903,train 2016-19 / val 2021-22
+full_7.7M,Logistic regression,both,temporal,2724687,3092714,0.1113,0.0857,1.30,0.1822,0.3561,0.7185,0.326,class_weight=balanced
+full_7.7M,Random forest,both,temporal,2724687,3092714,0.1557,0.0857,1.82,0.2565,0.5358,0.6663,0.541,honest production-style lift
+full_7.7M,Random forest,location,random,5526017,1381505,0.4379,0.1936,2.26,0.3345,0.7512,0.6543,0.470,location only
+full_7.7M,Random forest,weather,random,5526017,1381505,0.3438,0.1936,1.78,0.2967,0.5411,0.4216,0.461,weather only

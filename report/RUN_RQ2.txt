@@ -1,0 +1,31 @@
+RQ2 full-file run. Paste into the SAME Terminal that finished the 7.7M Dummy/LR/RF job.
+Plug in charger. Close extra Chrome tabs. Do not close the lid.
+Time: about 2–3 hours (5 forest-scale jobs). You can work on the Google Doc meanwhile.
+
+cd /Users/apple/Desktop/accident_severity_pipeline
+mkdir -p results
+caffeinate -dims bash -lc '
+set -e
+echo "=== 1/5 state both  majority lr rf  $(date) ==="
+python scripts/run_baselines.py --data data/US_Accidents_March23.parquet \
+  --features both --split state --models majority lr rf --who vivian
+echo "=== 2/5 temporal location rf  $(date) ==="
+python scripts/run_baselines.py --data data/US_Accidents_March23.parquet \
+  --features location --split temporal --models rf --who vivian
+echo "=== 3/5 temporal weather rf  $(date) ==="
+python scripts/run_baselines.py --data data/US_Accidents_March23.parquet \
+  --features weather --split temporal --models rf --who vivian
+echo "=== 4/5 state location rf  $(date) ==="
+python scripts/run_baselines.py --data data/US_Accidents_March23.parquet \
+  --features location --split state --models rf --who vivian
+echo "=== 5/5 state weather rf  $(date) ==="
+python scripts/run_baselines.py --data data/US_Accidents_March23.parquet \
+  --features weather --split state --models rf --who vivian
+echo "=== RQ2 DONE  $(date) ==="
+python scripts/rq2_summarize.py
+'
+
+When it prints RQ2 DONE, paste the printed table back in chat.
+
+Optional (500k, a few minutes) for a per-state recall list:
+python scripts/rq2_per_state.py data/dev_sample_500k.parquet
