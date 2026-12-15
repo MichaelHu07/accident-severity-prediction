@@ -1,0 +1,7 @@
+file,smoke_test,model,feature_set,locked_kind,n_train,n_test,base_rate,auprc_high,lift,macro_f1,recall_3,recall_4,accuracy,fit_s,name
+US_Accidents_March23_sampled_500k.csv,True,Dummy,both,temporal,446767,14389,0.0267,0.0267,1.0,0.2466,0.0,0.0,0.9733,0,majority_both_locked_temporal_multiclass
+US_Accidents_March23_sampled_500k.csv,True,LR,both,temporal,446767,14389,0.0267,0.0604,2.263,0.2045,0.0,0.7344,0.5303,129,lr_both_locked_temporal_multiclass
+US_Accidents_March23_sampled_500k.csv,True,RF,both,temporal,446767,14389,0.0267,0.1041,3.901,0.2684,0.0,0.6406,0.7507,28,rf_both_locked_temporal_multiclass
+US_Accidents_March23_sampled_500k.csv,True,Dummy,both,state,446767,37260,0.2802,0.2802,1.0,0.2063,0.0,0.0,0.7023,0,majority_both_locked_state_multiclass
+US_Accidents_March23_sampled_500k.csv,True,LR,both,state,446767,37260,0.2802,0.3894,1.39,0.2254,0.3527,0.4405,0.2501,17,lr_both_locked_state_multiclass
+US_Accidents_March23_sampled_500k.csv,True,RF,both,state,446767,37260,0.2802,0.4111,1.467,0.3501,0.4751,0.1906,0.5611,25,rf_both_locked_state_multiclass

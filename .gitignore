@@ -1,11 +1,17 @@
-data/
-outputs/
+# raw data is downloaded from Kaggle, never committed (190 MB and 3 GB); data/README.md explains how
+data/*
+!data/README.md
 US_Accidents*
 *.zip
 *.parquet
 *.joblib
 *.pkl
+outputs/
+outputs_full/
 __pycache__/
+*.pyc
+.ipynb_checkpoints/
 .venv/
 .env
 .DS_Store
+*.log
