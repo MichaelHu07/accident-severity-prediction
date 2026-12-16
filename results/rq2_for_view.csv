@@ -1,0 +1,16 @@
+table,model,feature_set,split,n_val,base_rate,auprc_high,lift,macro_f1,recall_3,recall_4,one_line
+5 Dummy LR RF,Dummy,both,random,1381505,0.1936,0.1936,1.00,0.2219,0.000,0.000,Dummy random: AUPRC 0.194 = base rate
+5 Dummy LR RF,Dummy,both,temporal,3092714,0.0857,0.0857,1.00,0.2372,0.000,0.000,Dummy temporal: AUPRC 0.086 = base rate
+5 Dummy LR RF,Dummy,both,state,1142723,0.1625,0.1625,1.00,0.2263,0.000,0.000,Dummy state: AUPRC 0.162 = base rate
+5 Dummy LR RF,Logistic regression,both,random,1381505,0.1936,0.3646,1.88,0.2716,0.512,0.559,LR random 1.88x
+5 Dummy LR RF,Logistic regression,both,temporal,3092714,0.0857,0.1113,1.30,0.1822,0.356,0.718,LR temporal 1.30x — time hurts the linear model
+5 Dummy LR RF,Logistic regression,both,state,1142723,0.1625,0.2994,1.84,0.1882,0.398,0.428,LR state 1.84x — almost no drop vs random
+5 Dummy LR RF,Random forest,both,random,1381505,0.1936,0.5059,2.61,0.3764,0.661,0.654,RF both random 2.61x (optimistic)
+5 Dummy LR RF,Random forest,both,temporal,3092714,0.0857,0.1557,1.82,0.2565,0.536,0.666,RF both temporal 1.82x
+5 Dummy LR RF,Random forest,both,state,1142723,0.1625,0.3348,2.06,0.2131,0.157,0.611,RF both state 2.06x
+6 RF by source,Random forest,location,random,1381505,0.1936,0.4379,2.26,0.3345,0.751,0.654,Location random 2.26x
+6 RF by source,Random forest,location,temporal,3092714,0.0857,0.1634,1.91,0.2491,0.713,0.715,Location temporal 1.91x — still transfers in time
+6 RF by source,Random forest,location,state,1142723,0.1625,0.2000,1.23,0.0570,0.001,0.742,Location state 1.23x — collapses (macro-F1 0.057)
+6 RF by source,Random forest,weather,random,1381505,0.1936,0.3438,1.78,0.2967,0.541,0.422,Weather random 1.78x
+6 RF by source,Random forest,weather,temporal,3092714,0.0857,0.0894,1.04,0.2409,0.135,0.251,Weather temporal 1.04x — almost dummy
+6 RF by source,Random forest,weather,state,1142723,0.1625,0.2495,1.54,0.2353,0.491,0.228,Weather state 1.54x — transfers across states
